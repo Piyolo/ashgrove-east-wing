@@ -132,7 +132,7 @@ The Web build can also be published with GitHub Pages using the optional workflo
 Requires **Godot 4.8-stable** (standard build, not .NET). No plugins or external assets needed.
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/ashgrove-east-wing.git
+git clone https://github.com/Piyolo/ashgrove-east-wing.git
 cd ashgrove-east-wing
 
 # First import (creates the .godot cache and registers classes)
