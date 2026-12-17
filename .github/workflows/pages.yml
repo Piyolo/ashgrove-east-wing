@@ -1,0 +1,89 @@
+name: Deploy Web build to GitHub Pages
+
+# Optional workflow. To use it:
+#   Settings -> Pages -> Build and deployment -> Source: "GitHub Actions"
+# Then run this workflow manually (Actions -> Deploy Web build to GitHub Pages -> Run workflow)
+# or push a tag like v1.0.0. The game is served at https://<user>.github.io/<repo>/
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_BIN: "Godot_v4.8-stable_linux.x86_64"
+  GODOT_ZIP: "Godot_v4.8-stable_linux.x86_64.zip"
+  TEMPLATES_TPZ: "Godot_v4.8-stable_export_templates.tpz"
+  RELEASE_BASE: "https://github.com/godotengine/godot/releases/download/4.8-stable"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL -o /tmp/godot.zip "${{ env.RELEASE_BASE }}/${{ env.GODOT_ZIP }}"
+          unzip -q -o /tmp/godot.zip -d "$HOME/godot-bin"
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+
+      - name: Add Godot to PATH
+        run: |
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+          echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Download and install Web export template
+        run: |
+          curl -fsSL -o /tmp/templates.tpz "${{ env.RELEASE_BASE }}/${{ env.TEMPLATES_TPZ }}"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q -j /tmp/templates.tpz \
+            'templates/version.txt' \
+            'templates/web_release.zip' \
+            'templates/web_nothreads_release.zip' \
+            -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+
+      - name: Export Web
+        run: |
+          godot --headless --path . --import
+          mkdir -p build/web
+          godot --headless --path . --export-release "Web" build/web/index.html
+          rm -f build/web/*.import
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,168 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8-stable"
+  GODOT_BIN: "Godot_v4.8-stable_linux.x86_64"
+  GODOT_ZIP: "Godot_v4.8-stable_linux.x86_64.zip"
+  TEMPLATES_TPZ: "Godot_v4.8-stable_export_templates.tpz"
+  RELEASE_BASE: "https://github.com/godotengine/godot/releases/download/4.8-stable"
+
+jobs:
+  test:
+    name: Headless tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL -o /tmp/godot.zip "${{ env.RELEASE_BASE }}/${{ env.GODOT_ZIP }}"
+          unzip -q -o /tmp/godot.zip -d "$HOME/godot-bin"
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+
+      - name: Add Godot to PATH
+        run: |
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+          echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Run logic tests (expected 107/107)
+        run: godot --headless --path . --script res://tests/test_game.gd
+
+      - name: Verify test report
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open("tests/test_report.json"))
+          passed, total = d.get("checks_passed"), d.get("checks_total")
+          print(f"test report: {passed}/{total} (failed {d.get('failed')})")
+          sys.exit(0 if passed == total and total == 107 else 1)
+          PY
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: tests/test_report.json
+          if-no-files-found: warn
+
+  export:
+    name: Export Linux / Windows / Web
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-bin
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/godot-bin"
+          curl -fsSL -o /tmp/godot.zip "${{ env.RELEASE_BASE }}/${{ env.GODOT_ZIP }}"
+          unzip -q -o /tmp/godot.zip -d "$HOME/godot-bin"
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+
+      - name: Add Godot to PATH
+        run: |
+          chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+          echo "$HOME/godot-bin" >> "$GITHUB_PATH"
+
+      - name: Cache export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-templates-${{ env.GODOT_VERSION }}-linux-win-web
+
+      - name: Download and install export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/templates.tpz "${{ env.RELEASE_BASE }}/${{ env.TEMPLATES_TPZ }}"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q -j /tmp/templates.tpz \
+            'templates/version.txt' \
+            'templates/linux_release.x86_64' \
+            'templates/linux_debug.x86_64' \
+            'templates/web_release.zip' \
+            'templates/web_nothreads_release.zip' \
+            'templates/windows_release_x86_64.exe' \
+            'templates/windows_debug_x86_64.exe' \
+            -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          ls -la "$HOME/.local/share/godot/export_templates/4.8.stable"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export Linux
+        run: |
+          mkdir -p build/linux build/windows build/web dist
+          godot --headless --path . --export-release "Linux" build/linux/ashgrove.x86_64
+
+      - name: Export Windows
+        run: godot --headless --path . --export-release "Windows Desktop" build/windows/ashgrove.exe
+
+      - name: Export Web
+        run: godot --headless --path . --export-release "Web" build/web/index.html
+
+      - name: Package release zips
+        run: |
+          set -e
+          cd build/linux
+          cp ../../packaging/README-linux.txt README.txt
+          zip -q -r ../../dist/ashgrove-linux-x64.zip ashgrove.x86_64 README.txt
+          cd ../windows
+          cp ../../packaging/README-windows.txt README.txt
+          zip -q -r ../../dist/ashgrove-windows-x64.zip ashgrove.exe README.txt
+          cd ../web
+          rm -f ./*.import
+          zip -q -r ../../dist/ashgrove-web.zip .
+          cd ../..
+          sha256sum dist/*.zip | tee dist/SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ashgrove-builds
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/ashgrove-linux-x64.zip
+            dist/ashgrove-windows-x64.zip
+            dist/ashgrove-web.zip
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true
