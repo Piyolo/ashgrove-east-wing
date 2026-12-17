@@ -1,0 +1,21 @@
+# Normalize text files to LF so GDScript/shaders/config stay consistent across OSes
+* text=auto eol=lf
+
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.godot text eol=lf
+*.tscn text eol=lf
+*.cfg text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.uid text eol=lf
+
+# Binary assets
+*.ttf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary

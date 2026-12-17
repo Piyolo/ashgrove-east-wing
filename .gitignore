@@ -1,0 +1,31 @@
+# Godot 4 editor / import cache
+.godot/
+*.translation
+export.cfg
+export_credentials.cfg
+
+# Build outputs (binaries live in GitHub Releases, not in git)
+build/
+bin/
+*.pck
+*.exe
+*.x86_64
+*.wasm
+*.zip
+
+# Generated test report
+tests/test_report.json
+
+# Local raw screenshot captures (optimized gallery lives in docs/screenshots/)
+/screenshots/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.log
