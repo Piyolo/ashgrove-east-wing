@@ -50,6 +50,7 @@ jobs:
       - name: Add Godot to PATH
         run: |
           chmod +x "$HOME/godot-bin/${{ env.GODOT_BIN }}"
+          ln -sf "$HOME/godot-bin/${{ env.GODOT_BIN }}" "$HOME/godot-bin/godot"
           echo "$HOME/godot-bin" >> "$GITHUB_PATH"
 
       - name: Download and install Web export template
